@@ -2,7 +2,7 @@
 
 # base system image (intermediate)
 # When updating this tag, first mirror it with .github/workflows/mirror.yml.
-ARG DISTRO=ghcr.io/mailu/alpine:3.24.4
+ARG DISTRO=ghcr.io/mailu/alpine:3.25.0
 FROM $DISTRO AS system
 
 ENV TZ=Etc/UTC LANG=C.UTF-8
@@ -13,7 +13,7 @@ ARG MAILU_GID=1000
 RUN set -euxo pipefail \
   ; addgroup -Sg ${MAILU_GID} mailu \
   ; adduser -Sg ${MAILU_UID} -G mailu -h /app -g "mailu app" -s /bin/bash mailu \
-  ; apk add --no-cache bash ca-certificates curl python3 supervisor tzdata py3-psycopg-pyc py3-psycopg-c-pyc \
+  ; apk add --no-cache bash ca-certificates curl python3 supervisor tzdata \
   ; ! [[ "$(apk --print-arch)" == x86_64 ]] \
     || apk add --no-cache --repository=http://dl-cdn.alpinelinux.org/alpine/edge/testing hardened-malloc
 
@@ -32,7 +32,7 @@ CMD ["/bin/bash"]
 FROM system AS build
 
 ARG MAILU_DEPS=prod
-ARG SNUFFLEUPAGUS_VERSION=0.14.0
+ARG SNUFFLEUPAGUS_VERSION=0.15.0
 
 ENV VIRTUAL_ENV=/app/venv
 
@@ -111,7 +111,7 @@ ENV PACKAGER="Mailu Dovecot Backport <dovecot-backport@mailu.io>"
 RUN apk add --no-cache alpine-sdk git
 RUN apk update
 RUN abuild-keygen -a -n
-RUN cp /root/.abuild/*.rsa.pub /etc/apk/keys/
+RUN cp /root/.config/abuild/*.rsa.pub /etc/apk/keys/
 
 COPY dovecot-aports/APKBUILD.patch /patches/APKBUILD.patch
 COPY dovecot-aports/patches/ /patches/
@@ -134,7 +134,7 @@ RUN set -eux \
   ; for package in dovecot dovecot-lua dovecot-lmtpd dovecot-pigeonhole-plugin dovecot-pop3d dovecot-submissiond; do \
       cp "/out/imap/${package}-2.4.5-r1.apk" /out/front/; \
     done \
-  ; cp /root/.abuild/*.rsa.pub /out/keys/
+  ; cp /root/.config/abuild/*.rsa.pub /out/keys/
 
 # base mailu image
 FROM system
