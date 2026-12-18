@@ -451,3 +451,21 @@ def test_invalid_scim_delete_action_config_rejected(monkeypatch):
     dummy_app = type('DummyApp', (), {'config': {}})()
     with pytest.raises(ValueError, match='SCIM_DELETE_ACTION'):
         config.init_app(dummy_app)
+
+
+def test_create_rejects_snappymail_and_delimiter_collisions(app, client, monkeypatch):
+    monkeypatch.setenv('RECIPIENT_DELIMITER', '+')
+    with app.app_context():
+        create_user('alice-bar')
+        create_user('bob')
+
+    for colliding in ('alice+bar@example.com', 'bob+tag@example.com'):
+        rv = client.post(
+            '/api/scim/v2/Users',
+            json={'userName': colliding},
+            headers=auth_headers(app),
+        )
+        assert rv.status_code == 409
+        assert rv.get_json()['scimType'] == 'uniqueness'
+        with app.app_context():
+            assert models.User.get(colliding) is None

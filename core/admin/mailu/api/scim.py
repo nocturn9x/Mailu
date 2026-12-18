@@ -597,6 +597,8 @@ def create_user():
         return _scim_error(409, f'Too many users for domain {domain_name}', 'uniqueness')
     if models.Alias.query.filter(sqlalchemy.func.lower(models.Alias._email) == email).first():
         return _scim_error(409, f'Address {email} is already used by an alias', 'uniqueness')
+    if domain.has_email(localpart):
+        return _scim_error(409, f'Address {email} conflicts with an existing address', 'uniqueness')
 
     default_quota = int(flask.current_app.config.get('DEFAULT_QUOTA', 10**9))
     quota_bytes = min(default_quota, domain.max_quota_bytes) if domain.max_quota_bytes else default_quota
