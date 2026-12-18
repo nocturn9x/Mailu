@@ -131,6 +131,8 @@ class Users(Resource):
         domain_found = models.db.session.get(models.Domain, domain_name)
         if not domain_found:
             return { 'code': 404, 'message': f'Domain {domain_name} does not exist'}, 404
+        if domain_found.has_email(localpart):
+            return { 'code': 409, 'message': f'Email address {data["email"]} conflicts with an existing address'}, 409
         if not domain_found.max_users == -1 and len(domain_found.users) >= domain_found.max_users:
             return { 'code': 409, 'message': f'Too many users for domain {domain_name}'}, 409
         email_found = models.User.query.filter_by(email=data['email']).first()
@@ -239,7 +241,6 @@ class User(Resource):
         user_found = models.db.session.get(models.User, email)
         if not user_found:
             return {'code': 404, 'message': f'User {email} cannot be found'}, 404
-        was_enabled = user_found.enabled
         if ('forward_enabled' in data and data['forward_enabled'] is True) or ('forward_enabled' not in data and user_found.forward_enabled):
             if ('forward_destination' in data and len(data['forward_destination']) == 0):
                 return { 'code': 400, 'message': f'forward_destination is mandatory when forward_enabled is true'}, 400
@@ -266,7 +267,7 @@ class User(Resource):
             user_found.allow_spoofing = data['allow_spoofing']
         if 'forward_enabled' in data:
             user_found.forward_enabled = data['forward_enabled']
-        if 'forward_destination' in data and len(data['forward_destination']) > 0:
+        if 'forward_destination' in data:
             user_found.forward_destination = data['forward_destination']
         if 'forward_keep' in data:
             user_found.forward_keep = data['forward_keep']
@@ -296,8 +297,6 @@ class User(Resource):
             user_found.spam_threshold = data['spam_threshold']
         db.session.add(user_found)
         db.session.commit()
-        if was_enabled and not user_found.enabled:
-            utils.MailuSessionExtension.prune_sessions(uid=user_found.email)
 
         return {'code': 200,'message': f'User {email} has been updated'}, 200
 
