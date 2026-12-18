@@ -465,6 +465,8 @@ def _user_from_email(email, displayed_name=''):
     domain = models.db.session.get(models.Domain, domain_name)
     if not domain:
         return None
+    if domain.has_email(localpart):
+        return None
     if domain.max_users != -1 and len(domain.users) >= domain.max_users:
         return None
 

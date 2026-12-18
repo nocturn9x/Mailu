@@ -707,3 +707,48 @@ def test_start_py_forwards_oidc_client_secret():
     source = open('/start.py').read() if __import__('os').path.exists('/start.py') else open('core/admin/start.py').read()
     assert '"OIDC_CLIENT_SECRET"' in source
     assert '"OIDC_CLIENT_SECRET_FILE"' in source
+
+
+def test_oidc_login_prefers_pending_return_url_over_selected_target(app, client, monkeypatch):
+    configure_oidc(app, OIDC_USERINFO_ENDPOINT='')
+    user = create_domain_and_user()
+    key = ed25519.Ed25519PrivateKey.generate()
+    jwks = {'keys': [jwk_from_ed25519_key(key)]}
+
+    monkeypatch.setattr(oidc.requests, 'post', lambda *args, **kwargs: FakeResponse({
+        'id_token': signed_eddsa_id_token(key, id_token_claims(app, client, user.email)),
+    }))
+    monkeypatch.setattr(oidc.requests, 'get', lambda *args, **kwargs: FakeResponse(jwks))
+
+    client.get('/sso/login', query_string={'url': 'http://localhost/webmail/?return=mail'})
+    _, state = start_oidc_login(client, '/sso/oidc/login?target=admin')
+    rv = client.get(f'/sso/oidc/callback?code=abc&state={state}')
+    assert rv.status_code == 302
+    assert rv.headers['Location'] == '/webmail/?return=mail'
+
+
+def test_oidc_jit_rejects_colliding_addresses(app, client, monkeypatch):
+    configure_oidc(app, OIDC_CREATE_USER=True, OIDC_USERINFO_ENDPOINT='')
+    monkeypatch.setenv('RECIPIENT_DELIMITER', '+')
+    domain = models.Domain(name='example.com')
+    alice = models.User(localpart='alice-bar', domain=domain)
+    alice.set_password('secret')
+    bob = models.User(localpart='bob', domain=domain)
+    bob.set_password('secret')
+    alias = models.Alias(localpart='taken', domain=domain, destination=['bob@example.com'])
+    models.db.session.add_all([domain, alice, bob, alias])
+    models.db.session.commit()
+
+    key = ed25519.Ed25519PrivateKey.generate()
+    jwks = {'keys': [jwk_from_ed25519_key(key)]}
+    monkeypatch.setattr(oidc.requests, 'get', lambda *args, **kwargs: FakeResponse(jwks))
+
+    for email in ('alice+bar@example.com', 'bob+tag@example.com', 'taken@example.com'):
+        monkeypatch.setattr(oidc.requests, 'post', lambda *args, email=email, **kwargs: FakeResponse({
+            'id_token': signed_eddsa_id_token(key, id_token_claims(app, client, email)),
+        }))
+        _, state = start_oidc_login(client)
+        rv = client.get(f'/sso/oidc/callback?code=abc&state={state}')
+        assert rv.status_code == 302
+        assert rv.headers['Location'] == '/sso/login'
+        assert models.User.get(email) is None

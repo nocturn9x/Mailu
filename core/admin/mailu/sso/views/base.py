@@ -116,13 +116,12 @@ def oidc_login():
         flask.abort(404)
     target = flask.request.args.get('target')
     if target:
-        signin.target_path(target)
-        signin.clear()
-        signin.remember(signin.target_path(target))
+        target_destination = signin.target_path(target)
+        signin.remember(signin.pending() or target_destination)
     elif 'url' in flask.request.args and 'homepage' not in flask.request.args:
         signin.remember(flask.request.args['url'])
     if flask_login.current_user.is_authenticated:
-        return flask.redirect(signin.resolve(target))
+        return flask.redirect(signin.resolve_selected(target) if target else signin.resolve())
     try:
         return flask.redirect(oidc.authorize_url())
     except Exception:
